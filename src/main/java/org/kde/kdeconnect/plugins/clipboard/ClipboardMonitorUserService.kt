@@ -1,10 +1,5 @@
 package org.kde.kdeconnect.plugins.clipboard
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.net.Uri
-import android.os.IBinder
-import android.text.Html
 import android.util.Log
 import org.kde.kdeconnect_tp.BuildConfig
 import java.io.BufferedReader
@@ -13,6 +8,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Shizuku user service that only reports that the clipboard changed. The app then reads the
+ * clipboard itself through the same path used for image clips: a floating activity gains focus
+ * and calls [ClipboardListener.onClipboardChanged].
+ */
 class ClipboardMonitorUserService @JvmOverloads constructor(
     @Suppress("UNUSED_PARAMETER") context: android.content.Context? = null
 ) : IClipboardMonitorService.Stub() {
@@ -26,16 +26,7 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
     @Volatile
     private var process: Process? = null
 
-    @Volatile
-    private var lastDeliveredClipboard: ClipboardSnapshot? = null
-
     private val lock = Any()
-
-    private data class ClipboardSnapshot(
-        val text: String,
-        val isSensitive: Boolean,
-        val isImageUri: Boolean = false,
-    )
 
     private fun clipboardLogcatFilter(): String {
         return if (android.os.Build.VERSION.SDK_INT > android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -98,24 +89,11 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
                         if (Thread.currentThread().isInterrupted) break
                         if (!line.contains(BuildConfig.APPLICATION_ID)) continue
 
-                        Log.d(TAG, "Observed denial line: $line")
-
-                        val clipboard = tryReadClipboardPrivileged()
-                        if (clipboard == null) {
-                            Log.w(TAG, "Privileged clipboard read returned null")
-                            continue
-                        }
-
-                        if (clipboard == lastDeliveredClipboard) {
-                            Log.d(TAG, "Clipboard text unchanged; suppressing duplicate callback")
-                            continue
-                        }
-
-                        lastDeliveredClipboard = clipboard
+                        Log.d(TAG, "Observed clipboard denial line: $line")
 
                         try {
-                            callback?.onClipboardTextChanged(clipboard.text, clipboard.isSensitive)
-                            Log.d(TAG, "Delivered clipboard text to app callback")
+                            callback?.onClipboardChanged()
+                            Log.d(TAG, "Delivered clipboard change trigger to app callback")
                         } catch (t: Throwable) {
                             Log.w(TAG, "Callback delivery failed", t)
                         }
@@ -159,147 +137,6 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
         }
     }
 
-    private fun tryReadClipboardPrivileged(): ClipboardSnapshot? {
-        val binder = getClipboardBinder() ?: run {
-            Log.w(TAG, "Clipboard binder is null")
-            return null
-        }
-
-        val clipboard = getClipboardInterface(binder) ?: run {
-            Log.w(TAG, "IClipboard interface is null")
-            return null
-        }
-
-        val methods = clipboard.javaClass.methods
-            .filter { it.name == "getPrimaryClip" }
-            .sortedByDescending { it.parameterCount }
-
-        for (pkg in listOf("com.android.shell", BuildConfig.APPLICATION_ID)) {
-            for (method in methods) {
-                val args = buildArgsFor(method.parameterTypes, pkg) ?: continue
-                try {
-                    val clip = method.invoke(clipboard, *args) as? ClipData ?: continue
-                    val imageUri = clipToImageUri(clip)
-                    val text = imageUri ?: clipToText(clip) ?: continue
-                    Log.d(
-                        TAG,
-                        "Privileged clipboard read succeeded via ${method.parameterTypes.joinToString { it.simpleName }} pkg=$pkg"
-                    )
-                    return ClipboardSnapshot(text, isSensitive(clip), isImageUri = imageUri != null)
-                } catch (_: Throwable) {
-                }
-            }
-        }
-
-        return null
-    }
-
-    private fun isSensitive(clip: ClipData): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
-        return clip.description.extras
-            ?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
-    }
-
-    private fun getClipboardBinder(): IBinder? {
-        val serviceManager = Class.forName("android.os.ServiceManager")
-        val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
-        return getService.invoke(null, "clipboard") as? IBinder
-    }
-
-    private fun getClipboardInterface(binder: IBinder): Any? {
-        val stub = Class.forName("android.content.IClipboard\$Stub")
-        val asInterface = stub.getDeclaredMethod("asInterface", IBinder::class.java)
-        return asInterface.invoke(null, binder)
-    }
-
-    private fun buildArgsFor(paramTypes: Array<Class<*>>, opPkg: String): Array<Any?>? {
-        val args = arrayOfNulls<Any>(paramTypes.size)
-
-        for (i in paramTypes.indices) {
-            val type = paramTypes[i]
-
-            args[i] = when {
-                type == String::class.java -> {
-                    if (i == 0) opPkg else null
-                }
-                type.name == "int" || type == Int::class.javaObjectType -> 0
-                type.name == "long" || type == Long::class.javaObjectType -> 0L
-                type.name == "boolean" || type == Boolean::class.javaObjectType -> false
-                !type.isPrimitive -> null
-                else -> return null
-            }
-        }
-
-        return args
-    }
-
-    /**
-     * Returns the URI string of an image in [clip], or null if no image is present.
-     * Direct content:// and file:// URIs on clips advertising an image MIME type take
-     * priority; otherwise an image URI is extracted from an img src in the HTML text.
-     */
-    private fun clipToImageUri(clip: ClipData): String? {
-        if (clip.itemCount <= 0) return null
-
-        // 第一优先级：保持原有直接图片 URI 处理
-        for (index in 0 until clip.itemCount) {
-            val uri = clip.getItemAt(index).uri ?: continue
-
-            if ((uri.scheme == "content" || uri.scheme == "file") &&
-                clip.description?.hasMimeType("image/*") == true
-            ) {
-                return uri.toString()
-            }
-        }
-
-        // 第二优先级：Samsung Notes HTML 内嵌图片
-        val pattern = Regex(
-            """(?is)<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"""
-        )
-
-        for (index in 0 until clip.itemCount) {
-            val html = clip.getItemAt(index).htmlText ?: continue
-
-            for (match in pattern.findAll(html)) {
-                val raw = match.groupValues
-                    .drop(1)
-                    .firstOrNull { it.isNotEmpty() }
-                    ?: continue
-
-                val decoded = Html.fromHtml(raw, 0)
-                    .toString()
-                    .trim()
-
-                val uri = try {
-                    Uri.parse(decoded)
-                } catch (e: Exception) {
-                    continue
-                }
-
-                if (uri.scheme == "content" ||
-                    uri.scheme == "file"
-                ) {
-                    Log.d(TAG, "Found image URI inside clipboard HTML")
-                    return uri.toString()
-                }
-            }
-        }
-
-        return null
-    }
-
-    private fun clipToText(clip: ClipData): String? {
-        if (clip.itemCount <= 0) return null
-        val item = clip.getItemAt(0)
-        val uriText = item.uri
-            ?.takeUnless { it.scheme == "content" || it.scheme == "file" }
-            ?.toString()
-        return item.text?.toString()
-            ?: item.htmlText
-            ?: uriText
-            ?: item.intent?.toUri(0)
-    }
-
     override fun stop() {
         synchronized(lock) {
             try {
@@ -315,7 +152,6 @@ class ClipboardMonitorUserService @JvmOverloads constructor(
             worker = null
             process = null
             callback = null
-            lastDeliveredClipboard = null
             Log.d(TAG, "stop(): stopped")
         }
     }

@@ -79,13 +79,11 @@ class ClipboardListener {
     private var readLogsProcess: Process? = null
 
     private val privilegedCallback = object : IClipboardMonitorCallback.Stub() {
-        override fun onClipboardTextChanged(text: String?, isSensitive: Boolean) {
-            if (text.isNullOrEmpty()) return
-
-            Log.d(TAG, "Shizuku monitor delivered clipboard text")
+        override fun onClipboardChanged() {
+            Log.d(TAG, "Shizuku monitor reported a clipboard change")
 
             mainHandler.post {
-                onPrivilegedClipboardTextChanged(text, isSensitive)
+                launchClipboardFloatingActivity()
             }
         }
     }
@@ -272,13 +270,7 @@ class ClipboardListener {
                     lines.forEach { line ->
                         if (line.contains(BuildConfig.APPLICATION_ID)) {
                             Log.d(TAG, "READ_LOGS fallback observed denial; launching floating activity")
-                            mainHandler.post {
-                                try {
-                                    context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
-                                } catch (t: Throwable) {
-                                    Log.w(TAG, "READ_LOGS fallback launch failed", t)
-                                }
-                            }
+                            mainHandler.post { launchClipboardFloatingActivity() }
                         }
                     }
                 }
@@ -318,14 +310,24 @@ class ClipboardListener {
         readLogsProcess = null
     }
 
+    /** Reads the clipboard from a focused activity, the same path used for image clips. */
+    private fun launchClipboardFloatingActivity() {
+        try {
+            context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
+            Log.d(TAG, "Clipboard floating activity launched")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to launch clipboard floating activity", t)
+        }
+    }
+
     private fun userServiceArgs(): Shizuku.UserServiceArgs {
         return Shizuku.UserServiceArgs(
             ComponentName(context, ClipboardMonitorUserService::class.java)
         )
             .daemon(false)
-            .tag("clipboard_monitor_v4")
-            .processNameSuffix("clipboard_monitor_v4")
-            .version(4)
+            .tag("clipboard_monitor_v5")
+            .processNameSuffix("clipboard_monitor_v5")
+            .version(5)
             .debuggable(BuildConfig.DEBUG)
     }
 
@@ -343,56 +345,6 @@ class ClipboardListener {
         } catch (t: Throwable) {
             shizukuBindingInFlight = false
             Log.w(TAG, "Shizuku.bindUserService failed", t)
-        }
-    }
-
-    @Synchronized
-    private fun onPrivilegedClipboardTextChanged(text: String, isSensitive: Boolean) {
-        // If Shizuku delivered a content:// URI, it represents an image clipboard entry.
-        // clipToImageUri() in ClipboardMonitorUserService returns such URIs for image clips.
-        val imageUri = text.takeIf { it.startsWith("content://") || it.startsWith("file://") }
-            ?.let {
-                try {
-                    Uri.parse(it)
-                } catch (_: Exception) {
-                    null
-                }
-            }
-
-        if (imageUri != null) {
-            if (text == currentContent) return
-
-            Log.d(TAG, "Shizuku detected clipboard image; launching floating activity")
-
-            mainHandler.post {
-                try {
-                    context.startActivity(
-                        ClipboardFloatingActivity.getIntent(context, false)
-                    )
-                    Log.d(TAG, "Shizuku clipboard image: floating activity launched")
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Failed to launch floating activity for clipboard image", t)
-                }
-            }
-            return
-        }
-
-        val contentType = if (isSensitive) {
-            ClipboardContentType.Password
-        } else {
-            ClipboardContentType.Text
-        }
-        if (text == currentContent && (contentType == currentContentType || currentContentType == ClipboardContentType.Image)) {
-            return
-        }
-
-        updateTimestamp = System.currentTimeMillis()
-        currentContent = text
-        currentContentType = contentType
-
-        val snapshot = observers.toList()
-        for (observer in snapshot) {
-            observer.clipboardChanged(text, contentType)
         }
     }
 

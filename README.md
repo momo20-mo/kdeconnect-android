@@ -6,7 +6,7 @@ KDE Connect is a multi-platform app that allows your devices to communicate (eg:
 
 
 The changes to this fork:
-- A dedicated Shizuku user service with AIDL callbacks for privileged clipboard reads on Android 10 and later.
+- A dedicated Shizuku user service that triggers clipboard reads through AIDL callbacks on Android 10 and later.
 - Add the ability to copy pictures to the clipboard
 - Add Tasker plugin can be used to transfer commands between Taskers
 
@@ -29,8 +29,8 @@ This fork builds on [Batestinha's KDE Connect Android Shizuku fork](https://gith
 
 Changes in this repository include:
 
-- A dedicated Shizuku user service with AIDL callbacks for privileged clipboard reads on Android 10 and later.
-- Integration with KDE Connect's clipboard listener, including propagation of Android's sensitive-clipboard flag so the existing privacy preference can be applied.
+- A dedicated Shizuku user service that triggers clipboard reads through AIDL callbacks on Android 10 and later.
+- Integration with KDE Connect's clipboard listener, where Shizuku acts only as a change trigger and both text and image clips are read through the same floating-activity path (including the sensitive-clipboard flag used by the existing privacy preference).
 - Retention of the `READ_LOGS` clipboard-monitoring path as a fallback when available. When Shizuku is authorized, the app can use its service without `READ_LOGS`.
 
 其他更改
