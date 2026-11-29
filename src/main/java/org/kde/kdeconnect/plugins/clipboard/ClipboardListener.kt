@@ -57,6 +57,10 @@ class ClipboardListener {
     var updateTimestamp: Long = 0
         private set
 
+    // Tracks our own setText/setImage write so its primary-clip callback is not propagated.
+    private var lastOwnWriteContent: String? = null
+    private var lastOwnWriteTime: Long = 0
+
     private lateinit var cm: ClipboardManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -352,12 +356,22 @@ class ClipboardListener {
     fun onClipboardChanged() {
         try {
             val clip = cm.primaryClip ?: return
-            when (val parsed = parseClip(clip, context)) {
+            val clipTimestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                clip.description.timestamp
+            } else {
+                0L
+            }
+            val parsed = parseClip(clip, context)
+            Log.d(
+                TAG,
+                "onClipboardChanged: parsed=$parsed clipTimestamp=$clipTimestamp " +
+                    "currentContent=$currentContent lastOwnWrite=$lastOwnWriteContent@$lastOwnWriteTime"
+            )
+            when (parsed) {
                 is ParsedClipboard.Image -> {
                     val uriString = parsed.uri.toString()
-                    if (uriString == currentContent) {
-                        return
-                    }
+                    if (isOwnWriteEcho(uriString)) return
+
                     updateTimestamp = System.currentTimeMillis()
                     currentContent = uriString
                     currentContentType = ClipboardContentType.Image
@@ -367,9 +381,8 @@ class ClipboardListener {
                     }
                 }
                 is ParsedClipboard.Text -> {
-                    if (parsed.text == currentContent && parsed.contentType == currentContentType) {
-                        return
-                    }
+                    if (isOwnWriteEcho(parsed.text)) return
+
                     updateTimestamp = System.currentTimeMillis()
                     currentContent = parsed.text
                     currentContentType = parsed.contentType
@@ -385,6 +398,13 @@ class ClipboardListener {
         }
     }
 
+    /** Suppresses the primary-clip callback caused by our own setText/setImage write. */
+    private fun isOwnWriteEcho(content: String): Boolean {
+        val lastContent = lastOwnWriteContent ?: return false
+        val age = System.currentTimeMillis() - lastOwnWriteTime
+        return lastOwnWriteTime > 0 && content == lastContent && age in 0..OWN_WRITE_ECHO_WINDOW_MS
+    }
+
     @Synchronized
     fun setText(text: String?) {
         if (!this::cm.isInitialized) {
@@ -397,6 +417,8 @@ class ClipboardListener {
         updateTimestamp = System.currentTimeMillis()
         currentContent = text
         currentContentType = ClipboardContentType.Text
+        lastOwnWriteContent = text
+        lastOwnWriteTime = System.currentTimeMillis()
         try {
             cm.setPrimaryClip(ClipData.newPlainText(null, text))
         } catch (e: Exception) {
@@ -421,6 +443,8 @@ class ClipboardListener {
         updateTimestamp = System.currentTimeMillis()
         currentContent = uriString
         currentContentType = ClipboardContentType.Image
+        lastOwnWriteContent = uriString
+        lastOwnWriteTime = System.currentTimeMillis()
         try {
             cm.setPrimaryClip(ClipData.newUri(context.contentResolver, label, uri))
         } catch (e: Exception) {
@@ -431,6 +455,7 @@ class ClipboardListener {
     companion object {
         private const val TAG = "ClipboardListener"
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 1001
+        private const val OWN_WRITE_ECHO_WINDOW_MS = 1500L
         private var _instance: ClipboardListener? = null
 
         fun instance(context: Context): ClipboardListener {
