@@ -134,6 +134,7 @@ internal class ReceiveNotification(private val device: Device, private val jobId
         var shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
         }
+        val clipboardUri: Uri
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && "file" == destinationUri.scheme) {
             // Nougat and later require "content://" uris instead of "file://" uris
             val file = File(destinationUri.path ?: "")
@@ -142,10 +143,12 @@ internal class ReceiveNotification(private val device: Device, private val jobId
                 BuildConfig.APPLICATION_ID + ".fileprovider",
                 file
             )
+            clipboardUri = contentUri
             intent.setDataAndType(contentUri, mimeType)
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri)
         } else {
+            clipboardUri = destinationUri
             intent.setDataAndType(destinationUri, mimeType)
             shareIntent.putExtra(Intent.EXTRA_STREAM, destinationUri)
         }
@@ -178,6 +181,20 @@ internal class ReceiveNotification(private val device: Device, private val jobId
             sharePendingIntent
         )
         builder.addAction(shareAction.build())
+
+        if (mimeType != null && mimeType.startsWith("image/")) {
+            val copyPendingIntent = PendingIntent.getActivity(
+                device.context,
+                Random.nextInt(),
+                CopyImageToClipboardActivity.getIntent(device.context, clipboardUri),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                R.drawable.ic_baseline_content_paste_24,
+                device.context.getString(R.string.copy_image_to_clipboard),
+                copyPendingIntent
+            )
+        }
     }
 
     private fun calculateInSampleSize(options: BitmapFactory.Options, targetWidth: Int, targetHeight: Int): Int {
