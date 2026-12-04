@@ -25,6 +25,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.DeviceReachability
 import org.kde.kdeconnect.helpers.FilesHelper.uriToNetworkPacket
 import org.kde.kdeconnect.helpers.IntentHelper
 import org.kde.kdeconnect.helpers.IntentHelper.startActivityFromBackgroundOrCreateNotification
@@ -232,7 +233,11 @@ class SharePlugin : Plugin() {
         device.sendPacket(np)
     }
 
-    fun sendFiles(uriList: List<Uri>, onComplete: (() -> Unit)? = null) {
+    fun sendFiles(uriList: List<Uri>, onComplete: (() -> Unit)? = null, checkReachability: Boolean = true) {
+        if (checkReachability) {
+            Log.d(TAG, "sendFiles: device=${device.deviceId}, scheduling reachability check")
+            DeviceReachability.checkIfOffline(device) { sendFiles(uriList, null, false) }
+        }
         //Read all the data early, as we only have permissions to do it while the activity is alive
         val packets = uriList.mapNotNull { uriToNetworkPacket(context, it, PACKET_TYPE_SHARE_REQUEST) }
 
@@ -256,11 +261,15 @@ class SharePlugin : Plugin() {
         }
     }
 
-    fun share(intent: Intent, onComplete: (() -> Unit)? = null) {
+    fun share(intent: Intent, onComplete: (() -> Unit)? = null, checkReachability: Boolean = true) {
+        if (checkReachability) {
+            Log.d(TAG, "share: device=${device.deviceId}, scheduling reachability check")
+            DeviceReachability.checkIfOffline(device) { share(intent, null, false) }
+        }
         val streams = IntentHelper.streamsFromIntent(intent)
         if (streams.isNotEmpty()) {
             Log.i(TAG, "Intent contains files to share")
-            ThreadHelper.runOnNewThread { sendFiles(streams, onComplete) }
+            ThreadHelper.runOnNewThread { sendFiles(streams, onComplete, false) }
             return
         }
         try {

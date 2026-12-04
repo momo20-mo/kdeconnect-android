@@ -215,6 +215,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="unknown_device">Unknown device</string>
     <string name="unknown_sender">Unknown sender</string>
     <string name="error_not_reachable">Device not reachable</string>
+    <string name="send_failed_device_offline">Device is offline, send failed</string>
+    <string name="retry">Retry</string>
     <string name="error_already_paired">Device already paired</string>
     <string name="error_timed_out">Timed out</string>
     <string name="error_clocks_not_match">Device clocks are out of sync</string>

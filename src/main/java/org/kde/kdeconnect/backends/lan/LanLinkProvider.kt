@@ -405,6 +405,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
     @WorkerThread
     @Synchronized
     private fun addOrUpdateLink(socket: SSLSocket, deviceInfo: DeviceInfo) {
+        deviceAddresses[deviceInfo.id] = socket.inetAddress
         var linkCreated = false
         val link = visibleDevices.computeIfAbsent(deviceInfo.id) {
             linkCreated = true
@@ -677,6 +678,11 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
         private const val MAX_RATE_LIMIT_ENTRIES: Int = 255
         private const val MAX_UNPAIRED_CONNECTIONS: Int = 42
         private const val NETWORK_CHANGE_DEBOUNCE_MS: Long = 200
+
+        private val deviceAddresses = ConcurrentHashMap<String, InetAddress>()
+
+        /** Last known LAN address of a device, used by the send-time ICMP check. */
+        fun getDeviceAddress(deviceId: String): InetAddress? = deviceAddresses[deviceId]
 
         // Linux values, not all of them are exposed in OsConstants
         private const val TCP_KEEPIDLE = 4

@@ -407,6 +407,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             </intent-filter>
         </receiver>
 
+        <receiver android:name="org.kde.kdeconnect.helpers.RetrySendReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.kde.kdeconnect.RETRY_SEND" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

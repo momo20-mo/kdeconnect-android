@@ -104,9 +104,9 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
             }
             finish()
         } else {
-            device.getPlugin<SharePlugin>()?.share(intent) {
+            device.getPlugin<SharePlugin>()?.share(intent, onComplete = {
                 runOnUiThread(this::finish)
-            } ?: finish()
+            }) ?: finish()
         }
     }
 

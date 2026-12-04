@@ -22,6 +22,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.DeviceReachability
 import org.kde.kdeconnect.helpers.ThreadHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
@@ -103,6 +104,12 @@ class ClipboardPlugin : Plugin() {
 
     @VisibleForTesting
     fun propagateClipboard(content: String) {
+        Log.d(TAG, "propagateClipboard: device=${device.deviceId}, scheduling reachability check")
+        DeviceReachability.checkIfOffline(device) { sendClipboardText(content) }
+        sendClipboardText(content)
+    }
+
+    private fun sendClipboardText(content: String) {
         val np = NetworkPacket(PACKET_TYPE_CLIPBOARD)
         np["content"] = content
         device.sendPacket(np)
@@ -126,6 +133,10 @@ class ClipboardPlugin : Plugin() {
 
     @VisibleForTesting
     internal fun sendClipboardImage(uri: Uri) {
+        sendClipboardImage(uri, checkReachability = true)
+    }
+
+    private fun sendClipboardImage(uri: Uri, checkReachability: Boolean) {
         if (!isDeviceInitialized || !device.supportsPacketType(PACKET_TYPE_CLIPBOARD_FILE)) {
             return
         }
@@ -134,6 +145,10 @@ class ClipboardPlugin : Plugin() {
         }
         val maxImageSizeMB = getMaxImageSizeMB()
 
+        if (checkReachability) {
+            Log.d(TAG, "sendClipboardImage: device=${device.deviceId}, scheduling reachability check")
+            DeviceReachability.checkIfOffline(device) { sendClipboardImage(uri, false) }
+        }
         backgroundExecutor.execute {
             sendClipboardImageInternal(uri, maxImageSizeMB)
         }
