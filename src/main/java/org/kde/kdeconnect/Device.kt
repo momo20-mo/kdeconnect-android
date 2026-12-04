@@ -35,6 +35,7 @@ import org.kde.kdeconnect.DeviceStats.countSent
 import org.kde.kdeconnect.PairingHandler.PairingCallback
 import org.kde.kdeconnect.backends.BaseLink
 import org.kde.kdeconnect.backends.BaseLink.PacketReceiver
+import org.kde.kdeconnect.backends.lan.LanLinkProvider
 import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.helpers.NotificationHelper
 import org.kde.kdeconnect.helpers.TrustedDevices
@@ -324,6 +325,14 @@ class Device : PacketReceiver {
 
     val isReachable: Boolean
         get() = links.isNotEmpty()
+
+    /** Whether at least one of the currently active links is an IP (LAN) connection. */
+    fun hasActiveIpLink(): Boolean = links.any { it.linkProvider is LanLinkProvider }
+
+    /** Disconnect only IP (LAN) links, keeping other transports (e.g. Bluetooth) alive. */
+    fun disconnectIpLinks() {
+        links.filter { it.linkProvider is LanLinkProvider }.forEach(BaseLink::disconnect)
+    }
 
     fun addLink(link: BaseLink) {
         var unsent = emptyList<NetworkPacketWithCallback>()

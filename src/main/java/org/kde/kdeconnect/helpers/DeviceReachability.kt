@@ -53,6 +53,12 @@ object DeviceReachability {
      */
     fun checkIfOffline(device: Device, retryAction: () -> Unit) {
         Log.d(TAG, "checkIfOffline: entered for ${device.deviceId}")
+        // A ping only tells us something about an IP connection. If the device is reachable
+        // through Bluetooth only, skip the check instead of reporting a false offline state.
+        if (!device.hasActiveIpLink()) {
+            Log.d(TAG, "checkIfOffline: no active IP link for ${device.deviceId}, skipping ping")
+            return
+        }
         val address = LanLinkProvider.getDeviceAddress(device.deviceId)
         if (address == null) {
             Log.d(TAG, "checkIfOffline: no LAN address for ${device.deviceId}, skipping ping")
@@ -126,9 +132,9 @@ object DeviceReachability {
         val context = device.context
         val retryId = nextRetryId.getAndIncrement()
         pendingSends[retryId] = PendingSend(device, retryAction)
-        Log.i(TAG, "onOffline: device=${device.deviceId} retryId=$retryId, disconnecting links")
-        device.disconnect()
-        Log.i(TAG, "onOffline: disconnect() returned for ${device.deviceId}, requesting refresh")
+        Log.i(TAG, "onOffline: device=${device.deviceId} retryId=$retryId, disconnecting IP links only")
+        device.disconnectIpLinks()
+        Log.i(TAG, "onOffline: disconnectIpLinks() returned for ${device.deviceId}, requesting refresh")
         BackgroundService.ForceRefreshConnections(context)
         try {
             showRetryNotification(context, device, retryId)
