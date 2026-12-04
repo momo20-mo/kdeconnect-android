@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger
 object DeviceReachability {
 
     private const val TAG = "DeviceReachability"
-    private const val PING_TIMEOUT_MS = 3_000
-    private const val PING_INTERVAL_MS = 1_000
+    private const val PING_TIMEOUT_MS = 2_000
+    private const val PING_INTERVAL_MS = 200
     private const val PING_ATTEMPTS = 3
     private const val RETRY_WAIT_TIMEOUT_MS = 5_000
     private const val RETRY_POLL_INTERVAL_MS = 200
