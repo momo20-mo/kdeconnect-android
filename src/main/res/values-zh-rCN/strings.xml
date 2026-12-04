@@ -18,6 +18,7 @@
   <string name="pref_plugin_clipboard">剪贴板同步</string>
   <string name="pref_plugin_clipboard_desc">共享剪贴板内容</string>
   <string name="pref_plugin_clipboard_sent">剪贴板已发送</string>
+  <string name="device_reconnecting">设备断开连接，正在尝试重新连接，设备在线后发送，不在线则取消</string>
   <string name="clipboard_preference_title_skip_sensitive">跳过敏感内容剪贴板同步</string>
   <string name="clipboard_preference_summary_skip_sensitive">不要自动同步密码或其他标记为敏感的内容</string>
   <string name="clipboard_preference_category_image_sync">剪贴板图片同步</string>

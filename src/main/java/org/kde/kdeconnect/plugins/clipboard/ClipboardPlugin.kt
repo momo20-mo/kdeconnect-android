@@ -14,6 +14,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
@@ -22,6 +24,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.DeadLinkHelper
 import org.kde.kdeconnect.helpers.ThreadHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
@@ -42,6 +45,8 @@ import java.util.concurrent.Executor
 class ClipboardPlugin : Plugin() {
     @VisibleForTesting
     internal var backgroundExecutor: Executor = Executor { ThreadHelper.runOnNewThread(it) }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override val displayName: String
         get() = context.resources.getString(R.string.pref_plugin_clipboard)
@@ -93,11 +98,27 @@ class ClipboardPlugin : Plugin() {
             ) {
                 return
             }
-            if (contentType == ClipboardListener.ClipboardContentType.Image) {
-                sendClipboardImage(content.toUri())
-                return
+            backgroundExecutor.execute {
+                if (!ensureDeviceOnline()) return@execute
+                if (contentType == ClipboardListener.ClipboardContentType.Image) {
+                    sendClipboardImage(content.toUri())
+                } else {
+                    propagateClipboard(content)
+                }
             }
-            propagateClipboard(content)
+        }
+    }
+
+    private fun ensureDeviceOnline(): Boolean {
+        if (!isDeviceInitialized) return false
+        return DeadLinkHelper.ensureOnline(device, context)
+    }
+
+    private fun sendAfterReconnect(send: () -> Unit) {
+        if (!ensureDeviceOnline()) return
+        send()
+        mainHandler.post {
+            Toast.makeText(context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -354,23 +375,19 @@ class ClipboardPlugin : Plugin() {
     }
 
     private fun userInitiatedSendClipboard() {
-        if (isDeviceInitialized) {
-            val clipboardManager = context.getSystemService<ClipboardManager>()!!
-            if (clipboardManager.hasPrimaryClip()) {
-                val clip = clipboardManager.primaryClip ?: return
-                when (val parsed = ClipboardListener.parseClip(clip, context)) {
-                    is ClipboardListener.ParsedClipboard.Image -> {
-                        sendClipboardImage(parsed.uri)
-                        Toast.makeText(this.context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
-                    }
-                    is ClipboardListener.ParsedClipboard.Text -> {
-                        // Don't check if the content is sensitive, just send it
-                        this.propagateClipboard(parsed.text)
-                        Toast.makeText(this.context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
-                    }
-                    null -> Unit
-                }
+        if (!isDeviceInitialized) return
+        val clipboardManager = context.getSystemService<ClipboardManager>()!!
+        if (!clipboardManager.hasPrimaryClip()) return
+        val clip = clipboardManager.primaryClip ?: return
+        when (val parsed = ClipboardListener.parseClip(clip, context)) {
+            is ClipboardListener.ParsedClipboard.Image -> backgroundExecutor.execute {
+                sendAfterReconnect { sendClipboardImage(parsed.uri) }
             }
+            is ClipboardListener.ParsedClipboard.Text -> backgroundExecutor.execute {
+                // Don't check if the content is sensitive, just send it
+                sendAfterReconnect { propagateClipboard(parsed.text) }
+            }
+            null -> Unit
         }
     }
 

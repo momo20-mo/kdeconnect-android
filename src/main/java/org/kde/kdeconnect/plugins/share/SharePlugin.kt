@@ -25,6 +25,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.DeadLinkHelper
 import org.kde.kdeconnect.helpers.FilesHelper.uriToNetworkPacket
 import org.kde.kdeconnect.helpers.IntentHelper
 import org.kde.kdeconnect.helpers.IntentHelper.startActivityFromBackgroundOrCreateNotification
@@ -219,17 +220,23 @@ class SharePlugin : Plugin() {
     }
 
     fun sendUrls(urls: List<String>) {
-        for (url in urls) {
-            val np = NetworkPacket(PACKET_TYPE_SHARE_REQUEST)
-            np["url"] = url
-            device.sendPacket(np)
+        ThreadHelper.runOnNewThread {
+            if (!DeadLinkHelper.ensureOnline(device, context)) return@runOnNewThread
+            for (url in urls) {
+                val np = NetworkPacket(PACKET_TYPE_SHARE_REQUEST)
+                np["url"] = url
+                device.sendPacket(np)
+            }
         }
     }
 
     fun sendText(text: String) {
-        val np = NetworkPacket(PACKET_TYPE_SHARE_REQUEST)
-        np["text"] = text
-        device.sendPacket(np)
+        ThreadHelper.runOnNewThread {
+            if (!DeadLinkHelper.ensureOnline(device, context)) return@runOnNewThread
+            val np = NetworkPacket(PACKET_TYPE_SHARE_REQUEST)
+            np["text"] = text
+            device.sendPacket(np)
+        }
     }
 
     fun sendFiles(uriList: List<Uri>, onComplete: (() -> Unit)? = null) {

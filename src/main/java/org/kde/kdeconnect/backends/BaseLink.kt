@@ -50,6 +50,12 @@ abstract class BaseLink(
         linkProvider.onConnectionLost(this)
     }
 
+    /**
+     * Actively probes whether the peer is still reachable, instead of waiting for a stale
+     * TCP link to time out. Links without a probe keep the default.
+     */
+    open fun isAlive(timeoutMs: Int): Boolean = true
+
     // TO OVERRIDE, should be sync. If sendPayloadFromSameThread is false, it should only block to send the packet but start a separate thread to send the payload.
     @WorkerThread
     @Throws(IOException::class)

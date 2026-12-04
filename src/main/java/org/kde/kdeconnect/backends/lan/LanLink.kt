@@ -55,6 +55,16 @@ class LanLink(
         }
     }
 
+    override fun isAlive(timeoutMs: Int): Boolean {
+        val address = (socket.remoteSocketAddress as? InetSocketAddress)?.address ?: return false
+        return try {
+            address.isReachable(timeoutMs)
+        } catch (e: Exception) {
+            Log.w(TAG, "Reachability probe failed for $address", e)
+            false
+        }
+    }
+
     fun reset(newSocket: SSLSocket, newDeviceInfo: DeviceInfo) {
         deviceInfo = newDeviceInfo
         val oldSocket = socket

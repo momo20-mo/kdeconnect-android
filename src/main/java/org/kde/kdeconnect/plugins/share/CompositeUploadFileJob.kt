@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.annotation.GuardedBy
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.DeadLinkHelper
 import org.kde.kdeconnect.plugins.share.SharePlugin.Companion.KEY_NUMBER_OF_FILES
 import org.kde.kdeconnect.plugins.share.SharePlugin.Companion.KEY_TOTAL_PAYLOAD_SIZE
 import org.kde.kdeconnect_tp.R
@@ -64,6 +65,12 @@ class CompositeUploadFileJob(device: Device, onFinished: (ShareJob) -> Unit)
 
     override fun run() {
         isRunning = true
+
+        if (!DeadLinkHelper.ensureOnline(device, device.context)) {
+            cancel()
+            uploadNotification.cancel()
+            return
+        }
 
         try {
             while (!isCancelled) {

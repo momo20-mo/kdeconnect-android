@@ -325,6 +325,9 @@ class Device : PacketReceiver {
     val isReachable: Boolean
         get() = links.isNotEmpty()
 
+    /** Probes the current links instead of trusting a possibly stale connection. */
+    fun isLinkAlive(timeoutMs: Int): Boolean = links.any { it.isAlive(timeoutMs) }
+
     fun addLink(link: BaseLink) {
         var unsent = emptyList<NetworkPacketWithCallback>()
         synchronized(sendChannel) {
